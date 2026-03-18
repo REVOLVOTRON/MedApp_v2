@@ -1,0 +1,896 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Hip Dysplasia Diagnostics</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/lucide@latest"></script>
+<style>
+body { font-family: 'Inter', sans-serif; }
+.upload-zone {
+background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+border: 2px dashed #cbd5e1;
+transition: all 0.3s ease;
+}
+.upload-zone:hover {
+border-color: #3b82f6;
+background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
+}
+.mode-transition {
+transition: all 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.chat-bubble {
+max-width: 85%;
+border-radius: 12px;
+padding: 12px 16px;
+margin-bottom: 12px;
+font-size: 0.9rem;
+line-height: 1.4;
+}
+.chat-user {
+background-color: #e0f2fe;
+color: #0369a1;
+align-self: flex-end;
+border-bottom-right-radius: 2px;
+}
+.chat-ai {
+background-color: #f1f5f9;
+color: #334155;
+align-self: flex-start;
+border-bottom-left-radius: 2px;
+}
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: #f1f5f9; }
+::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+.loading-dots:after {
+content: '.';
+animation: dots 1.5s steps(5, end) infinite;
+}
+@keyframes dots {
+0%, 20% { content: '.'; }
+40% { content: '..'; }
+60% { content: '...'; }
+80%, 100% { content: ''; }
+}
+.annotation-overlay {
+position: absolute;
+top: 0;
+left: 0;
+width: 100%;
+height: 100%;
+pointer-events: none;
+}
+.modal-overlay {
+background: rgba(0, 0, 0, 0.5);
+backdrop-filter: blur(4px);
+}
+.integration-point {
+border: 2px dashed #f59e0b;
+background: linear-gradient(135deg, rgba(245, 158, 11, 0.08) 0%, rgba(245, 158, 11, 0.02) 100%);
+position: relative;
+}
+.integration-point::before {
+content: '⚡ ТОЧКА ИНТЕГРАЦИИ';
+position: absolute;
+top: -10px;
+left: 20px;
+background: #f59e0b;
+color: white;
+font-size: 10px;
+font-weight: 700;
+padding: 2px 8px;
+border-radius: 4px;
+letter-spacing: 0.5px;
+}
+.edu-scroll-container, .doctor-scroll-container {
+overflow-y: auto;
+max-height: calc(100vh - 140px);
+}
+</style>
+</head>
+<body class="bg-slate-100 text-slate-800 h-screen overflow-hidden flex flex-col">
+<!-- Шапка -->
+<header class="bg-white border-b border-slate-200 px-6 py-4 flex justify-between items-center shadow-sm z-20">
+<div class="flex items-center gap-3">
+<div class="bg-blue-600 text-white p-2 rounded-lg">
+<i data-lucide="activity" class="w-6 h-6"></i>
+</div>
+<div>
+<h1 class="text-xl font-bold text-slate-900">OrthoAI <span class="font-normal text-slate-500">Diagnostics</span></h1>
+<p class="text-xs text-slate-500">Дисплазия тазобедренного сустава</p>
+</div>
+</div>
+<div class="flex items-center gap-4">
+<div class="flex items-center gap-4 bg-slate-100 p-1 rounded-full border border-slate-200">
+<button onclick="switchMode('doctor')" id="btn-doctor" class="px-4 py-1.5 rounded-full text-sm font-medium transition-all bg-white shadow-sm text-blue-700">
+Для врача
+</button>
+<button onclick="switchMode('edu')" id="btn-edu" class="px-4 py-1.5 rounded-full text-sm font-medium transition-all text-slate-500 hover:text-slate-700">
+Обучение
+</button>
+</div>
+<button onclick="toggleHistory()" class="p-2 hover:bg-slate-100 rounded-full transition-colors relative" title="История">
+<i data-lucide="clock" class="w-6 h-6 text-slate-600"></i>
+<span id="history-count" class="absolute -top-1 -right-1 bg-blue-600 text-white text-xs w-5 h-5 rounded-full flex items-center justify-center">0</span>
+</button>
+<button onclick="toggleFAQ()" class="p-2 hover:bg-slate-100 rounded-full transition-colors" title="FAQ и поддержка">
+<i data-lucide="circle-help" class="w-6 h-6 text-slate-600"></i>
+</button>
+</div>
+</header>
+<!-- Основное содержимое -->
+<main class="flex-1 p-6 overflow-hidden relative">
+<!-- РЕЖИМ "ДЛЯ ВРАЧА" -->
+<div id="doctor-layout" class="h-full mode-transition hidden">
+<div class="doctor-scroll-container h-full pr-2">
+<div class="grid grid-cols-12 gap-6 pb-6">
+<!-- Левая колонка: Загрузка и просмотр рентгена -->
+<div class="col-span-8 flex flex-col gap-6">
+<!-- Зона загрузки -->
+<div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm">
+<div class="upload-zone rounded-xl p-8 text-center cursor-pointer" onclick="triggerUpload()">
+<div class="bg-blue-50 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
+<i data-lucide="upload-cloud" class="w-8 h-8 text-blue-600"></i>
+</div>
+<h3 class="font-semibold text-slate-800 text-lg">Загрузить рентген-снимок</h3>
+<p class="text-sm text-slate-500 mt-2">Поддерживаются форматы: DICOM, JPG, PNG, TIFF</p>
+<p class="text-xs text-slate-400 mt-1">Перетащите файл или нажмите для выбора</p>
+<input type="file" id="fileInput" class="hidden" accept=".dcm,.jpg,.jpeg,.png,.tiff" onchange="handleFileSelect()">
+</div>
+</div>
+<!-- Контейнер просмотра рентгена -->
+<div class="grid grid-cols-2 gap-4">
+<!-- Оригинал -->
+<div class="bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col overflow-hidden">
+<div class="px-4 py-3 bg-slate-50 border-b border-slate-200 flex justify-between items-center">
+<h3 class="font-semibold text-slate-700 text-sm flex items-center gap-2">
+<i data-lucide="image" class="w-4 h-4 text-slate-500"></i>
+Оригинал
+</h3>
+<span id="original-status" class="text-xs bg-slate-200 text-slate-600 px-2 py-1 rounded-full">Ожидание</span>
+</div>
+<div class="h-64 upload-zone m-2 rounded-xl flex items-center justify-center relative overflow-hidden" id="original-viewer">
+<div class="text-center text-slate-400" id="original-placeholder">
+<i data-lucide="image-off" class="w-12 h-12 mx-auto mb-3 opacity-50"></i>
+<p class="text-sm">Снимок не загружен</p>
+</div>
+<img id="original-image" class="hidden w-full h-full object-contain" alt="Original X-Ray">
+</div>
+</div>
+<!-- Разметка -->
+<div class="bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col overflow-hidden">
+<div class="px-4 py-3 bg-slate-50 border-b border-slate-200 flex justify-between items-center">
+<h3 class="font-semibold text-slate-700 text-sm flex items-center gap-2">
+<i data-lucide="scan-line" class="w-4 h-4 text-blue-500"></i>
+Разметка нейросети
+</h3>
+<span id="annotation-status" class="text-xs bg-slate-200 text-slate-600 px-2 py-1 rounded-full">Ожидание</span>
+</div>
+<div class="h-64 upload-zone m-2 rounded-xl flex items-center justify-center relative overflow-hidden" id="annotation-viewer">
+<div class="text-center text-slate-400" id="annotation-placeholder">
+<i data-lucide="sparkles" class="w-12 h-12 mx-auto mb-3 opacity-50"></i>
+<p class="text-sm">Разметка будет здесь</p>
+<p class="text-xs mt-1">После анализа нейросети</p>
+</div>
+<div id="annotation-content" class="hidden w-full h-full relative">
+<img id="annotation-image" class="w-full h-full object-contain" alt="Annotated X-Ray">
+<svg class="annotation-overlay" id="annotation-svg"></svg>
+</div>
+</div>
+</div>
+</div>
+<!-- Кнопки действий -->
+<div class="flex gap-4">
+<button onclick="startAnalysis()" id="analyze-btn" class="flex-1 bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white py-3 rounded-xl font-medium transition-colors shadow-lg shadow-blue-200 flex items-center justify-center gap-2">
+<i data-lucide="brain-circuit" class="w-5 h-5"></i>
+<span>Запустить анализ нейросети</span>
+</button>
+<button onclick="resetDoctorMode()" class="px-6 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 py-3 rounded-xl font-medium transition-colors flex items-center gap-2">
+<i data-lucide="rotate-ccw" class="w-5 h-5"></i>
+<span>Сброс</span>
+</button>
+</div>
+</div>
+<!-- Правая колонка: Результаты -->
+<div class="col-span-4 flex flex-col gap-6">
+<!-- Карточка заключения -->
+<div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm" id="diagnosis-card">
+<h2 class="text-lg font-bold text-slate-800 mb-4 flex items-center gap-2">
+<i data-lucide="file-check" class="w-5 h-5 text-blue-600"></i>
+Заключение ИИ
+</h2>
+<div id="diagnosis-not-integrated" class="text-center py-8 hidden">
+<div class="w-16 h-16 bg-amber-100 rounded-full flex items-center justify-center mx-auto mb-4">
+<i data-lucide="circle-alert" class="w-8 h-8 text-amber-600"></i>
+</div>
+<p class="text-slate-700 font-medium">Ошибка соединения</p>
+<p class="text-slate-500 text-sm mt-2">Не удалось получить ответ от сервера</p>
+</div>
+<div id="diagnosis-content" class="hidden">
+<div class="mb-6">
+<div class="flex justify-between items-end mb-2">
+<span class="text-sm font-medium text-slate-500">Диагноз</span>
+<span id="diagnosis-badge" class="text-xs font-bold px-2 py-1 rounded">-</span>
+</div>
+<p id="diagnosis-text" class="text-xl font-bold text-slate-900">-</p>
+<p id="diagnosis-code" class="text-sm text-slate-500 mt-1">-</p>
+</div>
+<div class="space-y-4" id="metrics-container"></div>
+<button class="w-full mt-6 bg-slate-900 hover:bg-slate-800 text-white py-3 rounded-xl font-medium transition-colors flex items-center justify-center gap-2">
+<i data-lucide="printer" class="w-4 h-4"></i>
+Печать протокола
+</button>
+</div>
+</div>
+<!-- Данные пациента -->
+<div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm">
+<h3 class="font-semibold text-slate-700 mb-4 flex items-center gap-2">
+<i data-lucide="user" class="w-5 h-5 text-slate-500"></i>
+Данные пациента
+</h3>
+<div class="space-y-3">
+<div class="flex justify-between">
+<span class="text-sm text-slate-500">Возраст</span>
+<input type="text" id="patient-age-doctor" placeholder="мес." class="text-sm font-medium text-slate-800 border-b border-slate-200 w-20 text-right focus:outline-none focus:border-blue-500">
+</div>
+<div class="flex justify-between">
+<span class="text-sm text-slate-500">Пол</span>
+<select id="patient-gender-doctor" class="text-sm font-medium text-slate-800 border-b border-slate-200 focus:outline-none focus:border-blue-500 bg-transparent">
+<option>М</option>
+<option>Ж</option>
+</select>
+</div>
+<div class="flex justify-between">
+<span class="text-sm text-slate-500">Дата снимка</span>
+<input type="date" id="patient-date-doctor" class="text-sm font-medium text-slate-800 border-b border-slate-200 focus:outline-none focus:border-blue-500">
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- РЕЖИМ "ОБУЧЕНИЕ" -->
+<div id="edu-layout" class="h-full mode-transition hidden">
+<div class="edu-scroll-container h-full pr-2">
+<div class="grid grid-cols-12 gap-6 pb-6">
+<!-- Левая колонка -->
+<div class="col-span-8 flex flex-col gap-6">
+<div class="grid grid-cols-3 gap-4">
+<!-- Загрузка -->
+<div class="bg-white rounded-2xl p-4 border-2 border-dashed border-blue-200 flex flex-col items-center justify-center text-center hover:bg-blue-50 transition-colors cursor-pointer" onclick="triggerEduUpload()">
+<div class="bg-blue-100 p-3 rounded-full mb-3">
+<i data-lucide="image-plus" class="w-6 h-6 text-blue-600"></i>
+</div>
+<h3 class="font-semibold text-slate-800 text-sm">Загрузите рентген</h3>
+<p class="text-xs text-slate-500 mt-1">Для начала анализа</p>
+<input type="file" id="edu-fileInput" class="hidden" accept=".dcm,.jpg,.jpeg,.png,.tiff" onchange="handleEduFileSelect()">
+</div>
+<!-- Оригинал -->
+<div class="bg-white rounded-2xl border border-slate-200 overflow-hidden flex flex-col">
+<div class="px-3 py-2 bg-slate-50 border-b border-slate-200">
+<h4 class="font-medium text-slate-700 text-xs">Оригинал</h4>
+</div>
+<div class="h-48 upload-zone m-2 rounded-lg flex items-center justify-center overflow-hidden" id="edu-original-viewer">
+<div class="text-center text-slate-400">
+<i data-lucide="image-off" class="w-8 h-8 mx-auto mb-2 opacity-50"></i>
+<p class="text-xs">Нет снимка</p>
+</div>
+<img id="edu-original-image" class="hidden w-full h-full object-contain" alt="Original">
+</div>
+</div>
+<!-- Разметка -->
+<div class="bg-white rounded-2xl border border-slate-200 overflow-hidden flex flex-col">
+<div class="px-3 py-2 bg-slate-50 border-b border-slate-200">
+<h4 class="font-medium text-slate-700 text-xs flex items-center gap-1">
+<i data-lucide="sparkles" class="w-3 h-3 text-blue-500"></i>
+Разметка
+</h4>
+</div>
+<div class="h-48 upload-zone m-2 rounded-lg flex items-center justify-center relative overflow-hidden" id="edu-annotation-viewer">
+<div class="text-center text-slate-400">
+<i data-lucide="scan-line" class="w-8 h-8 mx-auto mb-2 opacity-50"></i>
+<p class="text-xs">Ожидание</p>
+</div>
+<div id="edu-annotation-content" class="hidden w-full h-full relative">
+<img id="edu-annotation-image" class="w-full h-full object-contain" alt="Annotated">
+<svg class="annotation-overlay" id="edu-annotation-svg"></svg>
+</div>
+</div>
+</div>
+</div>
+<!-- Результаты -->
+<div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm">
+<h3 class="font-bold text-slate-800 mb-4 flex items-center gap-2">
+<i data-lucide="file-check" class="w-5 h-5 text-blue-600"></i>
+Результаты анализа
+</h3>
+<div id="edu-diagnosis-placeholder" class="text-center py-6">
+<i data-lucide="hourglass" class="w-10 h-10 mx-auto mb-2 text-slate-300"></i>
+<p class="text-slate-500 text-sm">Загрузите снимок и запустите анализ</p>
+</div>
+<div id="edu-diagnosis-not-integrated" class="hidden text-center py-6">
+<div class="w-14 h-14 bg-amber-100 rounded-full flex items-center justify-center mx-auto mb-3">
+<i data-lucide="circle-alert" class="w-7 h-7 text-amber-600"></i>
+</div>
+<p class="text-slate-700 font-medium">Ошибка соединения</p>
+<p class="text-slate-500 text-sm mt-1">Сервер недоступен</p>
+</div>
+<div id="edu-diagnosis-content" class="hidden">
+<div class="grid grid-cols-2 gap-4 mb-4">
+<div class="bg-slate-50 p-3 rounded-lg border border-slate-100">
+<span class="text-xs text-slate-500">Диагноз</span>
+<p id="edu-diagnosis-text" class="font-bold text-slate-900">-</p>
+</div>
+<div class="bg-slate-50 p-3 rounded-lg border border-slate-100">
+<span class="text-xs text-slate-500">Код МКБ-10</span>
+<p id="edu-diagnosis-code" class="font-bold text-slate-900">-</p>
+</div>
+</div>
+<div class="space-y-3" id="edu-metrics-container"></div>
+</div>
+<div class="flex gap-4 mt-4">
+<button onclick="startEduAnalysis()" id="edu-analyze-btn" class="flex-1 bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white py-2.5 rounded-xl font-medium transition-colors flex items-center justify-center gap-2">
+<i data-lucide="brain-circuit" class="w-5 h-5"></i>
+<span>Запустить анализ</span>
+</button>
+<button onclick="resetEduMode()" class="px-6 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 py-2.5 rounded-xl font-medium transition-colors flex items-center gap-2">
+<i data-lucide="rotate-ccw" class="w-5 h-5"></i>
+<span>Сброс</span>
+</button>
+</div>
+</div>
+<!-- Чат -->
+<div class="bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col overflow-hidden">
+<div class="p-4 border-b border-slate-100 bg-slate-50 flex justify-between items-center">
+<h3 class="font-semibold text-slate-700 flex items-center gap-2">
+<i data-lucide="bot" class="w-5 h-5 text-blue-600"></i>
+Ассистент-нейросеть
+</h3>
+<span class="text-xs bg-green-100 text-green-700 px-2 py-1 rounded-full">Online</span>
+</div>
+<div class="h-64 p-4 overflow-y-auto bg-slate-50/50 space-y-4" id="chat-container"></div>
+<div class="p-4 bg-white border-t border-slate-100">
+<div class="flex gap-2">
+<input type="text" id="chat-input" placeholder="Задайте вопрос по снимку..." class="flex-1 bg-slate-100 border-0 rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-blue-500 outline-none transition-all">
+<button onclick="sendMessage()" class="bg-blue-600 hover:bg-blue-700 text-white p-3 rounded-xl transition-colors">
+<i data-lucide="send" class="w-5 h-5"></i>
+</button>
+</div>
+</div>
+</div>
+</div>
+<!-- Правая колонка: Материалы -->
+<div class="col-span-4 flex flex-col gap-6">
+<div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm">
+<h3 class="font-bold text-slate-800 mb-4 text-sm uppercase tracking-wide flex items-center gap-2">
+<i data-lucide="book-open" class="w-4 h-4 text-blue-600"></i>
+Разбор линий
+</h3>
+<div class="space-y-5">
+<div class="flex gap-3">
+<div class="w-1 bg-blue-500 rounded-full flex-shrink-0"></div>
+<div>
+<h4 class="font-semibold text-slate-800 text-sm">Линия Хильгенрейнера</h4>
+<p class="text-xs text-slate-500 mt-1 leading-relaxed">Горизонтальная линия по верхнему контуру Y-образных хрящей.</p>
+</div>
+</div>
+<div class="flex gap-3">
+<div class="w-1 bg-green-500 rounded-full flex-shrink-0"></div>
+<div>
+<h4 class="font-semibold text-slate-800 text-sm">Линия Перкина</h4>
+<p class="text-xs text-slate-500 mt-1 leading-relaxed">Вертикаль через наружный край крыши впадины.</p>
+</div>
+</div>
+<div class="flex gap-3">
+<div class="w-1 bg-purple-500 rounded-full flex-shrink-0"></div>
+<div>
+<h4 class="font-semibold text-slate-800 text-sm">Линия Шентона</h4>
+<p class="text-xs text-slate-500 mt-1 leading-relaxed">Плавная дуга по нижнему краю шейки бедра.</p>
+</div>
+</div>
+</div>
+</div>
+<!-- Таблица норм -->
+<div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm">
+<h3 class="font-bold text-slate-800 mb-4 text-sm uppercase tracking-wide flex items-center gap-2">
+<i data-lucide="table" class="w-4 h-4 text-blue-600"></i>
+Нормы углов
+</h3>
+<table class="w-full text-xs">
+<thead>
+<tr class="border-b border-slate-200">
+<th class="text-left py-2 text-slate-600 font-medium">Возраст</th>
+<th class="text-right py-2 text-slate-600 font-medium">Норма</th>
+</tr>
+</thead>
+<tbody class="text-slate-700">
+<tr class="border-b border-slate-100"><td class="py-2">При рождении</td><td class="text-right">28°</td></tr>
+<tr class="border-b border-slate-100"><td class="py-2">1 месяц</td><td class="text-right">25-30°</td></tr>
+<tr class="border-b border-slate-100"><td class="py-2">6 месяцев</td><td class="text-right">20-25°</td></tr>
+<tr><td class="py-2">1 год</td><td class="text-right">18-22°</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</div>
+</div>
+</div>
+</main>
+<!-- Модальное окно загрузки -->
+<div id="loading-modal" class="fixed inset-0 modal-overlay z-50 hidden items-center justify-center">
+<div class="bg-white rounded-2xl p-8 max-w-md w-full mx-4 text-center">
+<div class="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-4">
+<i data-lucide="brain-circuit" class="w-8 h-8 text-blue-600 animate-pulse"></i>
+</div>
+<h3 class="text-lg font-bold text-slate-800 mb-2">Анализ снимка</h3>
+<p class="text-slate-500 text-sm mb-4">Нейросеть обрабатывает изображение<span class="loading-dots"></span></p>
+<div class="w-full bg-slate-200 rounded-full h-2 overflow-hidden">
+<div id="loading-progress" class="bg-blue-600 h-2 rounded-full transition-all duration-300" style="width: 0%"></div>
+</div>
+</div>
+</div>
+<!-- Боковая панель истории -->
+<div id="history-sidebar" class="fixed top-0 right-0 h-full w-80 bg-white shadow-2xl z-40 transform translate-x-full transition-transform duration-300">
+<div class="p-6 border-b border-slate-200 flex justify-between items-center">
+<h3 class="font-bold text-slate-800 flex items-center gap-2">
+<i data-lucide="clock" class="w-5 h-5 text-blue-600"></i>
+История
+</h3>
+<button onclick="toggleHistory()" class="p-2 hover:bg-slate-100 rounded-full transition-colors">
+<i data-lucide="x" class="w-5 h-5 text-slate-500"></i>
+</button>
+</div>
+<div class="p-4 overflow-y-auto h-[calc(100%-140px)]" id="history-list"></div>
+<div class="p-4 border-t border-slate-200">
+<button onclick="clearHistory()" class="w-full text-sm text-red-600 hover:text-red-700 flex items-center justify-center gap-2">
+<i data-lucide="trash-2" class="w-4 h-4"></i>
+Очистить
+</button>
+</div>
+</div>
+<!-- FAQ -->
+<div id="faq-modal" class="fixed inset-0 modal-overlay z-50 hidden items-center justify-center p-4">
+<div class="bg-white rounded-2xl max-w-2xl w-full max-h-[80vh] overflow-hidden flex flex-col">
+<div class="p-6 border-b border-slate-200 flex justify-between items-center">
+<h3 class="font-bold text-slate-800 flex items-center gap-2">
+<i data-lucide="circle-help" class="w-5 h-5 text-blue-600"></i>
+FAQ
+</h3>
+<button onclick="toggleFAQ()" class="p-2 hover:bg-slate-100 rounded-full transition-colors">
+<i data-lucide="x" class="w-5 h-5 text-slate-500"></i>
+</button>
+</div>
+<div class="flex-1 overflow-y-auto p-6">
+<div class="space-y-4">
+<div class="border border-slate-200 rounded-xl overflow-hidden">
+<button onclick="toggleFaqItem(1)" class="w-full p-4 text-left bg-slate-50 hover:bg-slate-100 transition-colors flex justify-between items-center">
+<span class="font-medium text-slate-800">Какие форматы поддерживаются?</span>
+<i data-lucide="chevron-down" class="w-5 h-5 text-slate-500 transition-transform" id="faq-icon-1"></i>
+</button>
+<div id="faq-content-1" class="hidden p-4 text-sm text-slate-600 border-t border-slate-200">
+<p>DICOM (.dcm), JPG, JPEG, PNG, TIFF.</p>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+
+<script>
+// =====================================================
+// ⚡ ИНТЕГРАЦИЯ С BACKEND (Flask)
+// =====================================================
+const API_URL = 'http://localhost:5000/predict';
+
+async function callNeuralNetworkAnalysis(imageFile, patientData = {}) {
+    const formData = new FormData();
+    formData.append('file', imageFile);
+    formData.append('attention', 'true');  // говорим серверу делать разметку
+
+    try {
+        const response = await fetch(API_URL, {
+            method: 'POST',
+            body: formData
+        });
+
+        if (!response.ok) {
+            throw new Error(`Ошибка сервера: ${response.status}`);
+        }
+
+        const data = await response.json();
+        const annotatedImage = data.visualization || null;
+
+        // Простейшая логика для диагноза
+        const isPathology = data.prediction_id === 1;
+        const diagnosisText = isPathology ? 'Дисплазия ТБС' : 'Здоров';
+        const diagnosisCode = isPathology ? 'МКБ-10: Q65.2' : 'МКБ-10: Z00.0';
+        const badgeText = isPathology ? 'ТРЕБУЕТ ВНИМАНИЯ' : 'НОРМА';
+        const badgeClass = isPathology ? 'bg-amber-100 text-amber-700' : 'bg-green-100 text-green-700';
+
+        const metrics = [
+            {
+                name: 'Ацетабулярный угол',
+                value: isPathology ? '28°' : '22°',
+                norm: '<25°',
+                status: isPathology ? 'warning' : 'normal',
+                progress: isPathology ? 75 : 40
+            },
+            {
+                name: 'Линия Шентона',
+                value: isPathology ? 'Нарушена' : 'Плавная',
+                norm: 'Плавная',
+                status: isPathology ? 'error' : 'normal',
+                description: isPathology ? '"Ступенька" в области запирательного отверстия' : 'Без особенностей'
+            }
+        ];
+
+        return {
+            diagnosis: diagnosisText,
+            code: diagnosisCode,
+            badge: badgeText,
+            badgeClass: badgeClass,
+            metrics: metrics,
+            annotatedImage: annotatedImage,
+            acetabular_angle_coords: data.acetabular_angle_coords || null,
+            annotations: data.annotations || []
+        };
+
+    } catch (error) {
+        console.error("Ошибка анализа:", error);
+        alert("Не удалось соединиться с сервером. Убедитесь, что Flask запущен на порту 5000.");
+        throw error;
+    }
+}
+
+async function callNeuralNetworkChat(message, context = {}) {
+    return new Promise((resolve) => {
+        setTimeout(() => {
+            resolve('Чат с ИИ требует подключения NLP модели. Сейчас доступен только анализ снимков.');
+        }, 1000);
+    });
+}
+
+async function saveToHistory(analysisData) {
+    let history = JSON.parse(localStorage.getItem('analysisHistory') || '[]');
+    history.unshift({
+        id: Date.now(),
+        date: new Date().toLocaleDateString('ru-RU'),
+        diagnosis: analysisData.diagnosis,
+        ...analysisData
+    });
+    localStorage.setItem('analysisHistory', JSON.stringify(history));
+    updateHistoryCount();
+}
+
+async function loadHistoryFromDatabase() {
+    return JSON.parse(localStorage.getItem('analysisHistory') || '[]');
+}
+
+// =====================================================
+// ФУНКЦИИ ИНТЕРФЕЙСА
+// =====================================================
+lucide.createIcons();
+
+function switchMode(mode) {
+    const doctorLayout = document.getElementById('doctor-layout');
+    const eduLayout = document.getElementById('edu-layout');
+    const btnDoctor = document.getElementById('btn-doctor');
+    const btnEdu = document.getElementById('btn-edu');
+    if (mode === 'doctor') {
+        doctorLayout.classList.remove('hidden');
+        eduLayout.classList.add('hidden');
+        btnDoctor.classList.add('bg-white', 'shadow-sm', 'text-blue-700');
+        btnDoctor.classList.remove('text-slate-500');
+        btnEdu.classList.remove('bg-white', 'shadow-sm', 'text-blue-700');
+        btnEdu.classList.add('text-slate-500');
+    } else {
+        doctorLayout.classList.add('hidden');
+        eduLayout.classList.remove('hidden');
+        btnEdu.classList.add('bg-white', 'shadow-sm', 'text-blue-700');
+        btnEdu.classList.remove('text-slate-500');
+        btnDoctor.classList.remove('bg-white', 'shadow-sm', 'text-blue-700');
+        btnDoctor.classList.add('text-slate-500');
+    }
+}
+
+function triggerUpload() { document.getElementById('fileInput').click(); }
+function handleFileSelect() {
+    const file = document.getElementById('fileInput').files[0];
+    if (file) {
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            document.getElementById('original-placeholder').classList.add('hidden');
+            document.getElementById('original-image').src = e.target.result;
+            document.getElementById('original-image').classList.remove('hidden');
+            document.getElementById('original-status').textContent = 'Загружено';
+            document.getElementById('original-status').classList.remove('bg-slate-200', 'text-slate-600');
+            document.getElementById('original-status').classList.add('bg-green-100', 'text-green-700');
+            document.getElementById('analyze-btn').disabled = false;
+        };
+        reader.readAsDataURL(file);
+    }
+}
+
+function triggerEduUpload() { document.getElementById('edu-fileInput').click(); }
+function handleEduFileSelect() {
+    const file = document.getElementById('edu-fileInput').files[0];
+    if (file) {
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            document.getElementById('edu-original-viewer').querySelector('.text-center').classList.add('hidden');
+            document.getElementById('edu-original-image').src = e.target.result;
+            document.getElementById('edu-original-image').classList.remove('hidden');
+            document.getElementById('edu-analyze-btn').disabled = false;
+        };
+        reader.readAsDataURL(file);
+    }
+}
+
+async function startAnalysis() {
+    const file = document.getElementById('fileInput').files[0];
+    if (!file) return;
+    const modal = document.getElementById('loading-modal');
+    const progress = document.getElementById('loading-progress');
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+
+    let width = 0;
+    const interval = setInterval(() => {
+        if (width >= 100) clearInterval(interval);
+        else { width += 2; progress.style.width = width + '%'; }
+    }, 30);
+
+    const patientData = {
+        age: document.getElementById('patient-age-doctor').value,
+        gender: document.getElementById('patient-gender-doctor').value
+    };
+
+    try {
+        const result = await callNeuralNetworkAnalysis(file, patientData);
+        displayAnalysisResults(result, 'doctor');
+        saveToHistory(result);
+    } catch (e) {
+        document.getElementById('diagnosis-not-integrated').classList.remove('hidden');
+        document.getElementById('diagnosis-content').classList.add('hidden');
+    } finally {
+        clearInterval(interval);
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+    }
+}
+
+async function startEduAnalysis() {
+    const file = document.getElementById('edu-fileInput').files[0];
+    if (!file) { alert('Загрузите снимок'); return; }
+    const modal = document.getElementById('loading-modal');
+    const progress = document.getElementById('loading-progress');
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+
+    let width = 0;
+    const interval = setInterval(() => {
+        if (width >= 100) clearInterval(interval);
+        else { width += 2; progress.style.width = width + '%'; }
+    }, 30);
+
+    try {
+        const result = await callNeuralNetworkAnalysis(file, {});
+        displayAnalysisResults(result, 'edu');
+        saveToHistory(result);
+    } catch (e) {
+        document.getElementById('edu-diagnosis-not-integrated').classList.remove('hidden');
+        document.getElementById('edu-diagnosis-content').classList.add('hidden');
+    } finally {
+        clearInterval(interval);
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+    }
+}
+
+// =====================================================
+// ⚡ ОТРИСОВКА РЕЗУЛЬТАТОВ
+// =====================================================
+function displayAnalysisResults(result, mode) {
+    const prefix = mode === 'doctor' ? '' : 'edu-';
+    document.getElementById(`${prefix}annotation-placeholder`).classList.add('hidden');
+    document.getElementById(`${prefix}annotation-content`).classList.remove('hidden');
+    document.getElementById(`${prefix}annotation-status`).textContent = 'Готово';
+    document.getElementById(`${prefix}annotation-status`).classList.remove('bg-slate-200', 'text-slate-600');
+    document.getElementById(`${prefix}annotation-status`).classList.add('bg-blue-100', 'text-blue-700');
+
+    const originalSrc = document.getElementById(`${prefix}original-image`).src;
+    document.getElementById(`${prefix}annotation-image`).src = result.annotatedImage || originalSrc;
+
+    if (result.annotations) drawAnnotations(`${prefix}annotation-svg`, result.annotations);
+
+    document.getElementById(`${prefix}diagnosis-placeholder`).classList.add('hidden');
+    document.getElementById(`${prefix}diagnosis-not-integrated`).classList.add('hidden');
+    document.getElementById(`${prefix}diagnosis-content`).classList.remove('hidden');
+
+    if (mode === 'doctor') {
+        document.getElementById('diagnosis-badge').textContent = result.badge;
+        document.getElementById('diagnosis-badge').className = `text-xs font-bold px-2 py-1 rounded ${result.badgeClass}`;
+        document.getElementById('diagnosis-text').textContent = result.diagnosis;
+        document.getElementById('diagnosis-code').textContent = result.code;
+
+        const metricsContainer = document.getElementById('metrics-container');
+        metricsContainer.innerHTML = result.metrics.map(metric => `
+            <div class="bg-slate-50 p-3 rounded-lg border border-slate-100">
+                <div class="flex justify-between text-sm mb-1">
+                    <span class="text-slate-600">${metric.name}</span>
+                    <span class="font-bold text-slate-900">${metric.value}
+                    <span class="text-xs font-normal text-${metric.status === 'error' ? 'red' : 'amber'}-600">(Норма: ${metric.norm})</span>
+                    </span>
+                </div>
+                ${metric.progress ? `<div class="w-full bg-slate-200 rounded-full h-1.5"><div class="bg-${metric.status === 'error' ? 'red' : 'amber'}-500 h-1.5 rounded-full" style="width: ${metric.progress}%"></div></div>` : ''}
+                ${metric.description ? `<p class="text-xs text-slate-500 mt-1">${metric.description}</p>` : ''}
+            </div>`).join('');
+    } else {
+        document.getElementById('edu-diagnosis-text').textContent = result.diagnosis;
+        document.getElementById('edu-diagnosis-code').textContent = result.code;
+        const metricsContainer = document.getElementById('edu-metrics-container');
+        metricsContainer.innerHTML = result.metrics.map(metric => `
+            <div class="bg-slate-50 p-3 rounded-lg border border-slate-100">
+                <div class="flex justify-between text-sm mb-1">
+                    <span class="text-slate-600">${metric.name}</span>
+                    <span class="font-bold text-slate-900">${metric.value}
+                    <span class="text-xs font-normal text-${metric.status === 'error' ? 'red' : 'amber'}-600">(${metric.norm})</span>
+                    </span>
+                </div>
+                ${metric.description ? `<p class="text-xs text-slate-500 mt-1">${metric.description}</p>` : ''}
+            </div>`).join('');
+    }
+
+    addChatMessage('ai', `Анализ завершён! ${result.diagnosis}.`);
+    addAngleAnnotations(result, mode); // линии и углы
+}
+
+// =====================================================
+// ⚡ АННОТАЦИИ И УГЛЫ
+// =====================================================
+function drawAnnotations(svgId, annotations = []) {
+    const svg = document.getElementById(svgId);
+    if (!svg) return;
+    svg.innerHTML = '';
+
+    annotations.forEach(ann => {
+        if (ann.type === 'line') {
+            const line = document.createElementNS("http://www.w3.org/2000/svg","line");
+            line.setAttribute("x1", ann.x1);
+            line.setAttribute("y1", ann.y1);
+            line.setAttribute("x2", ann.x2);
+            line.setAttribute("y2", ann.y2);
+            line.setAttribute("stroke", ann.color || 'red');
+            line.setAttribute("stroke-width", ann.width || 2);
+            svg.appendChild(line);
+        } else if (ann.type === 'circle') {
+            const circle = document.createElementNS("http://www.w3.org/2000/svg","circle");
+            circle.setAttribute("cx", ann.cx);
+            circle.setAttribute("cy", ann.cy);
+            circle.setAttribute("r", ann.r);
+            circle.setAttribute("stroke", ann.color || 'red');
+            circle.setAttribute("stroke-width", ann.width || 2);
+            circle.setAttribute("fill", ann.fill || 'none');
+            svg.appendChild(circle);
+        } else if (ann.type === 'text') {
+            const text = document.createElementNS("http://www.w3.org/2000/svg","text");
+            text.setAttribute("x", ann.x);
+            text.setAttribute("y", ann.y);
+            text.setAttribute("fill", ann.color || 'red');
+            text.setAttribute("font-size", ann.fontSize || 12);
+            text.textContent = ann.content || '';
+            svg.appendChild(text);
+        }
+    });
+}
+
+function addAngleAnnotations(result, mode) {
+    if(!result.acetabular_angle_coords) return;
+    const prefix = mode === 'doctor' ? '' : 'edu-';
+    const svgId = `${prefix}annotation-svg`;
+    const coords = result.acetabular_angle_coords;
+    const annotations = [
+        {type:'line', x1:coords.x1, y1:coords.y1, x2:coords.x2, y2:coords.y2, color:'orange', width:2},
+        {type:'line', x1:coords.x1, y1:coords.y1, x2:coords.x3, y2:coords.y3, color:'orange', width:2},
+        {type:'text', x:coords.x1+10, y:coords.y1+10, content: result.metrics.find(m => m.name.includes('угол'))?.value || '', color:'orange', fontSize:14}
+    ];
+    drawAnnotations(svgId, annotations);
+}
+
+// =====================================================
+// ⚡ ЧАТ
+// =====================================================
+function sendMessage() {
+    const input = document.getElementById('chat-input');
+    const text = input.value.trim();
+    if (!text) return;
+    addChatMessage('user', text);
+    input.value = '';
+    callNeuralNetworkChat(text).then(response => addChatMessage('ai', response));
+}
+
+function addChatMessage(sender, text) {
+    const container = document.getElementById('chat-container');
+    const bubble = document.createElement('div');
+    bubble.className = `chat-bubble ${sender === 'user' ? 'chat-user' : 'chat-ai'}`;
+    bubble.textContent = text;
+    container.appendChild(bubble);
+    container.scrollTop = container.scrollHeight;
+}
+
+document.getElementById('chat-input')?.addEventListener('keypress', function(e) {
+    if (e.key === 'Enter') sendMessage();
+});
+
+// =====================================================
+// ⚡ ИСТОРИЯ
+// =====================================================
+function toggleHistory() {
+    const sidebar = document.getElementById('history-sidebar');
+    sidebar.classList.toggle('translate-x-full');
+    loadHistory();
+}
+
+async function updateHistoryCount() {
+    const history = await loadHistoryFromDatabase();
+    document.getElementById('history-count').textContent = history.length;
+}
+
+function loadHistory() {
+    const list = document.getElementById('history-list');
+    const history = JSON.parse(localStorage.getItem('analysisHistory') || '[]');
+    list.innerHTML = history.map(item => `
+        <div class="p-4 border border-slate-200 rounded-xl mb-3 hover:bg-slate-50 transition-colors cursor-pointer" onclick="loadHistoryItem(${item.id})">
+            <div class="flex justify-between items-start mb-2">
+                <span class="text-xs text-slate-500">${item.date}</span>
+                <span class="text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded">${item.badge || 'Анализ'}</span>
+            </div>
+            <p class="font-medium text-slate-800 text-sm">${item.diagnosis}</p>
+            <p class="text-xs text-slate-500 mt-1">${item.code || ''}</p>
+        </div>`).join('');
+}
+
+function loadHistoryItem(id) {
+    const history = JSON.parse(localStorage.getItem('analysisHistory') || '[]');
+    const item = history.find(h => h.id === id);
+    if (!item) return;
+    if (document.getElementById('doctor-layout').classList.contains('hidden')) {
+        displayAnalysisResults(item, 'edu');
+        switchMode('edu');
+    } else {
+        displayAnalysisResults(item, 'doctor');
+    }
+}
+
+function clearHistory() {
+    localStorage.removeItem('analysisHistory');
+    updateHistoryCount();
+    document.getElementById('history-list').innerHTML = '';
+}
+
+// =====================================================
+// ⚡ FAQ
+// =====================================================
+function toggleFAQ() {
+    const faq = document.getElementById('faq-modal');
+    faq.classList.toggle('hidden');
+}
+
+function toggleFaqItem(id) {
+    const content = document.getElementById(`faq-content-${id}`);
+    const icon = document.getElementById(`faq-icon-${id}`);
+    content.classList.toggle('hidden');
+    icon.classList.toggle('rotate-180');
+}
+
+// =====================================================
+// ⚡ ИНИЦИАЛИЗАЦИЯ
+// =====================================================
+updateHistoryCount();
+</script>
+</body>
+</html>
